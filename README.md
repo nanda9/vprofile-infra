@@ -32,6 +32,15 @@ terraform plan
 terraform apply
 ```
 
+## Pull request validation
+
+Pull requests run Terraform formatting checks and validation. Pull requests from branches in this repository also run a plan against the S3 state backend; the workflow does not apply changes. Plans are skipped for fork PRs to avoid granting AWS state access to untrusted code. Configure these GitHub repository settings:
+
+- Repository variable `TF_STATE_BUCKET`: the existing Terraform state bucket.
+- Repository secret `AWS_ROLE_TO_ASSUME`: the ARN of an AWS role that GitHub Actions can assume using OIDC.
+
+Configure the role's OIDC trust policy to allow this repository's `pull_request` subject. Grant it read access to the state object and only the AWS read permissions required by Terraform planning. The state key is `vprofile/terraform.tfstate`.
+
 Configure `kubectl` after deployment:
 
 ```sh
