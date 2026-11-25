@@ -1,3 +1,4 @@
+```yaml
 name: Terraform PR plan
 
 on:
@@ -10,6 +11,7 @@ jobs:
   validate:
     name: Validate Terraform
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -22,6 +24,9 @@ jobs:
       - name: Check formatting
         run: terraform fmt -check -recursive
 
+      - name: Clean Terraform working directory
+        run: rm -rf .terraform
+
       - name: Initialize Terraform without backend
         run: terraform init -backend=false -input=false -lockfile=readonly
 
@@ -33,9 +38,11 @@ jobs:
     needs: validate
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+
     permissions:
       contents: read
       id-token: write
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -44,6 +51,9 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.5.7
+
+      - name: Clean Terraform working directory
+        run: rm -rf .terraform
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -59,9 +69,11 @@ jobs:
             echo "::error::Set the TF_STATE_BUCKET repository variable."
             exit 1
           fi
+
           terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=$TF_STATE_BUCKET" \
             -backend-config="key=vprofile/terraform.tfstate"
 
       - name: Create Terraform plan
         run: terraform plan -input=false -no-color
+```
