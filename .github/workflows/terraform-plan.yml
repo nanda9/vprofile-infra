@@ -85,4 +85,4 @@ jobs:
             -backend-config="key=vprofile/terraform.tfstate"
 
       - name: Create Terraform plan
-        run: terraform plan -input=false -lockfile=readonly -out=tfplan
+        run: terraform plan -input=false -out=tfplan
