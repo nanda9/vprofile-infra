@@ -78,3 +78,19 @@ jobs:
 
       - name: Apply Terraform
         run: terraform apply -input=false -auto-approve tfplan
+
+      - name: Slack Notification
+        if: always()
+        uses: slackapi/slack-github-action@v2.1.1
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: |
+              *Terraform Pipeline Notification*
+              Repository: ${{ github.repository }}
+              Workflow: ${{ github.workflow }}
+              Branch: ${{ github.ref_name }}
+              Status: ${{ job.status }}
+              Triggered by: ${{ github.actor }}
+              <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View GitHub Actions Run>
