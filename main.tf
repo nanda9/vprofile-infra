@@ -125,6 +125,8 @@ resource "aws_iam_role_policy_attachment" "node" {
 }
 
 resource "aws_eks_cluster" "main" {
+  count = var.create_eks_cluster ? 1 : 0
+
   name     = var.cluster_name
   role_arn = aws_iam_role.cluster.arn
 
@@ -139,11 +141,24 @@ resource "aws_eks_cluster" "main" {
   ]
 }
 
+data "aws_eks_cluster" "existing" {
+  count = var.create_eks_cluster ? 0 : 1
+  name  = var.cluster_name
+}
+
+locals {
+  eks_cluster_name = var.create_eks_cluster ? aws_eks_cluster.main[0].name : data.aws_eks_cluster.existing[0].name
+
+  eks_cluster_oidc_issuer = var.create_eks_cluster ? aws_eks_cluster.main[0].identity[0].oidc[0].issuer : data.aws_eks_cluster.existing[0].identity[0].oidc[0].issuer
+
+  eks_cluster_subnet_ids = var.create_eks_cluster ? aws_subnet.public[*].id : data.aws_eks_cluster.existing[0].vpc_config[0].subnet_ids
+}
+
 resource "aws_eks_node_group" "main" {
-  cluster_name    = aws_eks_cluster.main.name
+  cluster_name    = local.eks_cluster_name
   node_group_name = "${var.cluster_name}-nodes"
   node_role_arn   = aws_iam_role.node.arn
-  subnet_ids      = aws_subnet.public[*].id
+  subnet_ids      = local.eks_cluster_subnet_ids
   instance_types  = [var.node_instance_type]
 
   scaling_config {
@@ -158,11 +173,11 @@ resource "aws_eks_node_group" "main" {
 }
 
 data "tls_certificate" "eks" {
-  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
+  url = local.eks_cluster_oidc_issuer
 }
 
 resource "aws_iam_openid_connect_provider" "eks" {
-  url             = aws_eks_cluster.main.identity[0].oidc[0].issuer
+  url             = local.eks_cluster_oidc_issuer
   client_id_list  = ["sts.amazonaws.com"]
   thumbprint_list = [data.tls_certificate.eks.certificates[0].sha1_fingerprint]
 }
@@ -180,8 +195,8 @@ resource "aws_iam_role" "ebs_csi_driver" {
       Action = "sts:AssumeRoleWithWebIdentity"
       Condition = {
         StringEquals = {
-          "${trimprefix(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://")}:aud" = "sts.amazonaws.com"
-          "${trimprefix(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://")}:sub" = "system:serviceaccount:kube-system:ebs-csi-controller-sa"
+          "${trimprefix(local.eks_cluster_oidc_issuer, "https://")}:aud" = "sts.amazonaws.com"
+          "${trimprefix(local.eks_cluster_oidc_issuer, "https://")}:sub" = "system:serviceaccount:kube-system:ebs-csi-controller-sa"
         }
       }
     }]
@@ -194,7 +209,7 @@ resource "aws_iam_role_policy_attachment" "ebs_csi_driver" {
 }
 
 resource "aws_eks_addon" "ebs_csi_driver" {
-  cluster_name             = aws_eks_cluster.main.name
+  cluster_name             = local.eks_cluster_name
   addon_name               = "aws-ebs-csi-driver"
   service_account_role_arn = aws_iam_role.ebs_csi_driver.arn
 
