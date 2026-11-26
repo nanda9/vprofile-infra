@@ -1,12 +1,15 @@
 
-name: Terraform Manual Apply
+name: Terraform Apply
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
   id-token: write
+  issues: write
 
 concurrency:
   group: terraform-production
@@ -50,6 +53,28 @@ jobs:
 
       - name: Create Terraform plan
         run: terraform plan -input=false -out=tfplan
+
+      - name: Request approval from repository owner
+        uses: trstringer/manual-approval@v1
+        timeout-minutes: 360
+        with:
+          secret: ${{ github.token }}
+          approvers: nanda9
+          minimum-approvals: 1
+          exclude-workflow-initiator-as-approver: false
+          issue-title: "Approve Terraform deployment to AWS"
+          issue-body: |
+            Terraform plan is ready for approval.
+
+            Repository: ${{ github.repository }}
+            Branch: main
+            Commit: ${{ github.sha }}
+
+            Review the Terraform plan in this workflow run:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Comment "approve" to proceed.
+            Comment "deny" to reject the deployment.
 
       - name: Apply Terraform
         run: terraform apply -input=false -auto-approve tfplan
