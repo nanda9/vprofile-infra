@@ -1,14 +1,22 @@
 output "cluster_endpoint" {
-  description = "Endpoint for the EKS cluster API server."
-  value       = aws_eks_cluster.main.endpoint
+  description = "EKS cluster endpoint"
+  value = (
+    var.create_eks_cluster
+    ? aws_eks_cluster.main[0].endpoint
+    : data.aws_eks_cluster.existing[0].endpoint
+  )
 }
 
 output "cluster_name" {
-  description = "Name of the EKS cluster."
-  value       = aws_eks_cluster.main.name
+  description = "EKS cluster name"
+  value       = local.eks_cluster_name
 }
 
 output "cluster_arn" {
-  description = "ARN of the EKS cluster."
-  value       = aws_eks_cluster.main.arn
+  description = "EKS cluster ARN"
+  value = (
+    var.create_eks_cluster
+    ? aws_eks_cluster.main[0].arn
+    : data.aws_eks_cluster.existing[0].arn
+  )
 }
