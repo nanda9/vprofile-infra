@@ -21,16 +21,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # ==========================================
+      # CHECKOUT SOURCE CODE
+      # ==========================================
       - name: Checkout main branch
         uses: actions/checkout@v4
         with:
           ref: main
 
+      # ==========================================
+      # SETUP TERRAFORM
+      # ==========================================
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: "1.5.7"
+          terraform_version: "1.17.3"
 
+      # ==========================================
+      # CONFIGURE AWS OIDC CREDENTIALS
+      # ==========================================
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -38,6 +47,22 @@ jobs:
           aws-region: us-east-1
           audience: sts.amazonaws.com
 
+      # ==========================================
+      # VERIFY AWS IDENTITY
+      # ==========================================
+      - name: Verify AWS identity
+        run: |
+          aws sts get-caller-identity
+
+      # ==========================================
+      # TERRAFORM FORMAT CHECK
+      # ==========================================
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      # ==========================================
+      # TERRAFORM INITIALIZATION
+      # ==========================================
       - name: Initialize Terraform
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
@@ -47,13 +72,39 @@ jobs:
             exit 1
           fi
 
-          terraform init -input=false -lockfile=readonly \
+          terraform init -input=false \
             -backend-config="bucket=$TF_STATE_BUCKET" \
-            -backend-config="key=vprofile/terraform.tfstate"
+            -backend-config="key=vprofile/terraform.tfstate" \
+            -backend-config="region=us-east-1"
 
+      # ==========================================
+      # TERRAFORM VALIDATION
+      # ==========================================
+      - name: Validate Terraform
+        run: terraform validate
+
+      # ==========================================
+      # TERRAFORM PLAN
+      # ==========================================
       - name: Create Terraform plan
-        run: terraform plan -input=false -out=tfplan
+        run: |
+          terraform plan \
+            -input=false \
+            -out=tfplan
 
+      # ==========================================
+      # UPLOAD TERRAFORM PLAN
+      # ==========================================
+      - name: Upload Terraform plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: tfplan
+          retention-days: 1
+
+      # ==========================================
+      # MANUAL APPROVAL
+      # ==========================================
       - name: Request approval from repository owner
         uses: trstringer/manual-approval@v1
         timeout-minutes: 360
@@ -76,9 +127,19 @@ jobs:
             Comment "approve" to proceed.
             Comment "deny" to reject the deployment.
 
+      # ==========================================
+      # TERRAFORM APPLY
+      # ==========================================
       - name: Apply Terraform
-        run: terraform apply -input=false -auto-approve tfplan
+        run: |
+          terraform apply \
+            -input=false \
+            -auto-approve \
+            tfplan
 
+      # ==========================================
+      # SLACK NOTIFICATION
+      # ==========================================
       - name: Slack Notification
         if: always()
         uses: slackapi/slack-github-action@v2.1.1
@@ -86,11 +147,6 @@ jobs:
           webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
           webhook-type: incoming-webhook
           payload: |
-            text: |
-              *Terraform Pipeline Notification*
-              Repository: ${{ github.repository }}
-              Workflow: ${{ github.workflow }}
-              Branch: ${{ github.ref_name }}
-              Status: ${{ job.status }}
-              Triggered by: ${{ github.actor }}
-              <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View GitHub Actions Run>
+            {
+              "text": "*Terraform Pipeline Notification*\n\nRepository: ${{ github.repository }}\nWorkflow: ${{ github.workflow }}\nBranch: ${{ github.ref_name }}\nStatus: ${{ job.status }}\nTriggered by: ${{ github.actor }}\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View GitHub Actions Run>"
+            }
