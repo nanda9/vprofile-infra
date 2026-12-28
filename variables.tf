@@ -42,5 +42,5 @@ variable "node_desired_size" {
 variable "create_eks_cluster" {
   description = "Whether Terraform should create a new EKS cluster"
   type        = bool
-  default     = false
+  default     = true
 }
